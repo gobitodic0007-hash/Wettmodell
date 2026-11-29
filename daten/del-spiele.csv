@@ -870,3 +870,5 @@ Datum,GameId,Saison,Heim,Gast,HeimTore,GastTore,HeimReg,GastReg,Ende,HeimSOG,Gas
 2026-11-27,4529,2026-27,ERC Ingolstadt,Krefeld Pinguine,3,2,3,2,REG,29,32,12,4,,,,,20,54,67,2,6,21,33
 2026-11-27,4530,2026-27,Iserlohn Roosters,EHC Red Bull München,2,1,1,1,SO,25,23,8,10,,,,,20,39,54,5,3,17,11
 2026-11-27,4531,2026-27,Grizzlys Wolfsburg,Nürnberg Ice Tigers,2,3,2,3,REG,20,29,6,4,,,,,20,46,48,2,3,22,37
+2026-11-29,4532,2026-27,Kölner Haie,ERC Ingolstadt,0,1,0,1,REG,4,3,0,2,,,,,21,5,4,1,0,4,3
+2026-11-29,4535,2026-27,Adler Mannheim,Augsburger Panther,0,1,0,1,REG,3,4,4,2,,,,,21,4,11,1,2,5,4
