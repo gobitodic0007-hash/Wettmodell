@@ -871,4 +871,9 @@ Datum,GameId,Saison,Heim,Gast,HeimTore,GastTore,HeimReg,GastReg,Ende,HeimSOG,Gas
 2026-11-27,4530,2026-27,Iserlohn Roosters,EHC Red Bull München,2,1,1,1,SO,25,23,8,10,,,,,20,39,54,5,3,17,11
 2026-11-27,4531,2026-27,Grizzlys Wolfsburg,Nürnberg Ice Tigers,2,3,2,3,REG,20,29,6,4,,,,,20,46,48,2,3,22,37
 2026-11-29,4532,2026-27,Kölner Haie,ERC Ingolstadt,0,1,0,1,REG,4,3,0,2,,,,,21,5,4,1,0,4,3
+2026-11-29,4533,2026-27,Eisbären Berlin,Pinguins Bremerhaven,2,1,1,1,SO,42,23,6,6,,,,,21,63,46,2,2,20,35
+2026-11-29,4534,2026-27,Nürnberg Ice Tigers,Löwen Frankfurt,1,2,1,2,REG,36,26,11,19,,,,,21,69,37,5,1,28,17
 2026-11-29,4535,2026-27,Adler Mannheim,Augsburger Panther,0,1,0,1,REG,3,4,4,2,,,,,21,4,11,1,2,5,4
+2026-11-29,4536,2026-27,EHC Red Bull München,Straubing Tigers,4,0,4,0,REG,34,37,6,14,,,,,21,61,57,7,3,28,24
+2026-11-29,4537,2026-27,Schwenninger Wild Wings,Grizzlys Wolfsburg,4,0,4,0,REG,19,27,4,4,,,,,21,45,50,2,2,24,37
+2026-11-29,4538,2026-27,Krefeld Pinguine,Iserlohn Roosters,2,3,2,3,REG,24,25,10,12,,,,,21,51,47,5,2,34,26
