@@ -878,3 +878,9 @@ Datum,GameId,Saison,Heim,Gast,HeimTore,GastTore,HeimReg,GastReg,Ende,HeimSOG,Gas
 2026-11-29,4537,2026-27,Schwenninger Wild Wings,Grizzlys Wolfsburg,4,0,4,0,REG,19,27,4,4,,,,,21,45,50,2,2,24,37
 2026-11-29,4538,2026-27,Krefeld Pinguine,Iserlohn Roosters,2,3,2,3,REG,24,25,10,12,,,,,21,51,47,5,2,34,26
 2026-12-03,4539,2026-27,Straubing Tigers,Augsburger Panther,1,4,1,4,REG,34,31,8,8,,,,,22,60,53,3,3,40,23
+2026-12-04,4540,2026-27,Nürnberg Ice Tigers,Eisbären Berlin,3,2,3,2,REG,23,38,35,12,,,,,22,44,76,5,4,25,26
+2026-12-04,4541,2026-27,Löwen Frankfurt,Kölner Haie,1,4,1,4,REG,14,37,2,8,,,,,22,33,62,4,1,25,24
+2026-12-04,4542,2026-27,Adler Mannheim,Grizzlys Wolfsburg,3,2,3,2,REG,36,19,4,11,,,,,22,67,49,3,0,34,27
+2026-12-04,4543,2026-27,Pinguins Bremerhaven,Krefeld Pinguine,4,3,3,3,OT,32,25,4,4,,,,,22,70,45,2,2,33,29
+2026-12-04,4544,2026-27,ERC Ingolstadt,Iserlohn Roosters,2,3,2,2,SO,29,40,8,8,,,,,22,58,60,3,4,27,25
+2026-12-04,4545,2026-27,EHC Red Bull München,Schwenninger Wild Wings,3,2,3,2,REG,28,28,4,10,,,,,22,58,49,5,2,32,35
