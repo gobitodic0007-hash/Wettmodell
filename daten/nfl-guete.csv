@@ -1,12 +1,12 @@
 Schluessel,Wert
-modell_sigma_differenz,12.92
+modell_sigma_differenz,12.91
 modell_sigma_summe,13.34
 markt_sigma_differenz,12.66
 markt_sigma_summe,13.17
-abw_spread_0,48.8|711
-abw_total_0,51.0|720
+abw_spread_0,48.9|712
+abw_total_0,51.0|721
 abw_spread_3,45.7|223
-abw_total_3,51.3|226
+abw_total_3,51.5|227
 abw_spread_5,45.1|91
 abw_total_5,45.6|79
 td_c,0.0675
