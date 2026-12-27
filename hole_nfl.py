@@ -19,6 +19,11 @@ Kernideen, jeweils per Rueckvergleich an echten Spielen geprueft:
    Rueckvergleich nichts, dort bleibt sie glatt.
 4. Aktuelle Verletzungsmeldungen: Ausfaelle werden herausgenommen, ihre
    Chancen auf die Aktiven verteilt.
+5. Quarterback und Wind korrigieren das eigene Punktemodell. Der QB-Wert ist
+   sein EPA je Passspielzug, stark gedaempft; verglichen wird er mit den QBs,
+   die die bisherigen Punkte des Teams erzielt haben. Geschaetzt auf 2021-2023,
+   geprueft auf 2024-2026: Fehler der Punktedifferenz 12,88 -> 12,62 (Markt
+   12,26). Der Windeffekt auf die Summe war klein und statistisch nicht sicher.
 
 Erzeugt:
   daten/nfl-spiele.csv      kommende Partien mit Marktlinien und Modellwerten
@@ -28,8 +33,8 @@ Erzeugt:
   daten/nfl-guete.csv       Kennzahlen aus dem Rueckvergleich
 """
 
-import csv, io, os, time, urllib.error, urllib.request
-from datetime import date, datetime, timezone
+import csv, io, json, os, re, time, urllib.error, urllib.request
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -52,6 +57,24 @@ VORSAISON = 0.6       # Gewicht der Vorsaison
 BODEN_AKTIV = 0.85    # Untergrenze fuer die Summe der Aktiven, relativ zum Team
 HW_TEAM = 12          # Halbwertszeit im Punktemodell, in Wochen
 K_TEAM = 3            # Daempfung im Punktemodell, in Durchschnittsspielen
+HW_QB = 30            # Halbwertszeit der QB-Werte, in Wochen
+K_QB = 400            # Daempfung der QB-Werte, in Passspielzuegen
+QB_NEULING = -0.2     # EPA je Passspielzug eines Unbekannten, relativ zur Liga
+QB_PUNKTE = 30        # Punkte je 1,0 EPA-Unterschied
+WIND_AB = 8           # Wind in mph, ab dem Punkte wegfallen
+WIND_MAX = 20         # darueber waechst der Abzug nicht weiter
+WIND_PUNKTE = 0.5     # Punkte weniger in der Summe je mph darueber
+WIND_MITTEL = 1.3     # mittlerer Ueberschuss ueber alle Spiele; steckt schon im Modell
+
+# Stadien im Freien, fuer die Windvorhersage
+ORTE = {"ARI": (33.528, -112.263), "BAL": (39.278, -76.623), "BUF": (42.774, -78.787),
+        "CAR": (35.226, -80.853), "CHI": (41.862, -87.617), "CIN": (39.095, -84.516),
+        "CLE": (41.506, -81.700), "DEN": (39.744, -105.020), "GB": (44.501, -88.062),
+        "JAX": (30.324, -81.637), "KC": (39.049, -94.484), "MIA": (25.958, -80.239),
+        "NE": (42.091, -71.264), "NYG": (40.814, -74.074), "NYJ": (40.814, -74.074),
+        "PHI": (39.901, -75.168), "PIT": (40.447, -80.016), "SEA": (47.595, -122.332),
+        "SF": (37.403, -121.970), "TB": (27.976, -82.503), "TEN": (36.166, -86.771),
+        "WAS": (38.908, -76.864)}
 
 
 # ---------------------------------------------------------------- Abruf
@@ -235,6 +258,104 @@ def punktemodell(E, jetzt):
     return erw
 
 
+# ---------------------------------------------------------------- Quarterback und Wind
+_PBP = {}
+
+
+def pbp_laden(j):
+    """Play-by-Play einer Saison, nur einmal je Lauf abgerufen."""
+    if j not in _PBP:
+        _PBP[j] = laden(f"pbp/play_by_play_{j}.parquet")
+    return _PBP[j]
+
+
+def qb_und_wind_laden():
+    """EPA je Passer und Spiel sowie der gemessene Wind je Spiel."""
+    teile, wind = [], {}
+    for j in range(S - 4, S + 1):
+        roh = pbp_laden(j)
+        if not roh:
+            continue
+        p = pd.read_parquet(io.BytesIO(roh), columns=[
+            "game_id", "season", "week", "season_type", "qb_dropback", "qb_epa",
+            "id", "weather", "wind"])
+        if j < S - 2:
+            _PBP[j] = None                       # wird spaeter nicht mehr gebraucht
+        for gid, wetter, w in p.drop_duplicates("game_id")[
+                ["game_id", "weather", "wind"]].itertuples(index=False):
+            m = re.search(r"Wind:.*?(\d+)(?:\s*-\s*\d+)?\s*mph", str(wetter), re.I)
+            wind[gid] = float(w) if pd.notna(w) else (float(m[1]) if m else np.nan)
+        p = p[(p.season_type == "REG") & (p.qb_dropback == 1) & p.qb_epa.notna() & p.id.notna()]
+        teile.append(p.groupby(["season", "week", "id"]).qb_epa.agg(["sum", "size"]).reset_index())
+    if not teile:
+        return None, wind
+    Q = pd.concat(teile)
+    Q["t"] = (Q.season - 2000) * 20 + Q.week
+    return Q, wind
+
+
+def qb_modell(Q, E, jetzt):
+    """Gibt eine Funktion (Team, QB) -> Punkte gegenueber den bisherigen Startern."""
+    s = jetzt // 20 + 2000
+    q = Q[(Q.t < jetzt) & (Q.season >= s - 2)] if Q is not None else None
+    if q is None or q.empty:
+        return lambda team, qb: 0.0
+    w = 0.5 ** ((jetzt - q.t) / HW_QB) * np.where(q.season < s, 0.7, 1.0)
+    num, den = (w * q["sum"]).groupby(q.id).sum(), (w * q["size"]).groupby(q.id).sum()
+    neuling = num.sum() / den.sum() + QB_NEULING
+    wert = ((num + K_QB * neuling) / (den + K_QB)).to_dict()
+    # dieselben Gewichte wie im Punktemodell: wessen Punkte stecken in der Teamstaerke?
+    w = np.asarray(0.5 ** ((jetzt - E.t) / HW_TEAM) * np.where(E.season < s, 0.55, 1.0))
+    tm = np.r_[E.home_team, E.away_team]
+    v = np.array([wert.get(i, neuling) for i in np.r_[E.home_qb_id, E.away_qb_id]])
+    w2 = np.r_[w, w]
+    bisher = (pd.Series(w2 * v).groupby(tm).sum() / pd.Series(w2).groupby(tm).sum()).to_dict()
+
+    def effekt(team, qb):
+        return QB_PUNKTE * (wert.get(qb, neuling) - bisher.get(team, neuling))
+    return effekt
+
+
+def wind_effekt(mph):
+    """Punkte in der Summe; None/NaN = unbekannt = kein Eingriff."""
+    if mph is None or np.isnan(mph):
+        return 0.0
+    return -WIND_PUNKTE * (max(0.0, min(mph, WIND_MAX) - WIND_AB) - WIND_MITTEL)
+
+
+def wind_vorhersage(g):
+    """Wind in mph waehrend des Spiels; 0 in der Halle, None wenn unbekannt."""
+    if g.roof in ("dome", "closed"):
+        return 0.0
+    if g.roof not in ("outdoors", "open") or g.neutral or g.home_team not in ORTE:
+        return None
+    anstoss = utc(g.gameday, g.gametime)
+    if not anstoss:
+        return None
+    start = datetime.strptime(anstoss, "%Y-%m-%dT%H:%M:%SZ").replace(minute=0)
+    ende = start + timedelta(hours=3)
+    if not -1 <= (start.date() - HEUTE).days <= 14:
+        return None
+    lat, lon = ORTE[g.home_team]
+    url = ("https://api.open-meteo.com/v1/forecast"
+           f"?latitude={lat}&longitude={lon}&hourly=wind_speed_10m&wind_speed_unit=mph"
+           f"&timezone=GMT&start_date={start:%Y-%m-%d}&end_date={ende:%Y-%m-%d}")
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            h = json.load(r)["hourly"]
+        werte = [v for z, v in zip(h["time"], h["wind_speed_10m"])
+                 if f"{start:%Y-%m-%dT%H:%M}" <= z <= f"{ende:%Y-%m-%dT%H:%M}" and v is not None]
+        return float(np.mean(werte)) if werte else None
+    except Exception as e:
+        print(f"  Wind {g.home_team}: {type(e).__name__}")
+        return None
+
+
+def korrigiert(mh, ma, qh, qa, wind):
+    w = wind_effekt(wind) / 2
+    return max(3.0, mh + qh + w), max(3.0, ma + qa + w)
+
+
 # ---------------------------------------------------------------- Chancen je Spieler
 def chancen_laden():
     teile = []
@@ -243,7 +364,7 @@ def chancen_laden():
                "receiver_player_id", "receiver_player_name", "rush_touchdown",
                "pass_touchdown", "two_point_attempt"]
     for j in (S - 2, S - 1, S):
-        roh = laden(f"pbp/play_by_play_{j}.parquet")
+        roh = pbp_laden(j)
         if not roh:
             continue
         d = pd.read_parquet(io.BytesIO(roh), columns=spalten)
@@ -333,11 +454,22 @@ def main():
 
     # --- Punktemodell rueckwaerts pruefen: Streuung und Abweichung zum Markt
     E = fertig[fertig.season >= S - 5]
-    bt = []
+    print("Quarterbacks und Wind holen ...")
+    QB, wind_ist = qb_und_wind_laden()
+
+    def prognose_alt(g, erw, qbe):
+        """Prognose fuer ein gespieltes Spiel, nur mit Wissen von davor."""
+        w = wind_ist.get(g.game_id, np.nan) if g.roof in ("outdoors", "open") else 0.0
+        mh, ma = erw(g.home_team, g.away_team, g.neutral)
+        return (mh, ma), korrigiert(mh, ma, qbe(g.home_team, g.home_qb_id),
+                                    qbe(g.away_team, g.away_qb_id), w)
+    bt, ohne = [], []
     for jetzt in sorted(E[E.season >= S - 2].t.unique()):
         erw = punktemodell(E[E.t < jetzt], jetzt)
+        qbe = qb_modell(QB, E[E.t < jetzt], jetzt)
         for _, g in E[E.t == jetzt].iterrows():
-            mh, ma = erw(g.home_team, g.away_team, g.neutral)
+            (oh, oa), (mh, ma) = prognose_alt(g, erw, qbe)
+            ohne.append((oh, oa))
             bt.append((mh, ma, g.home_score, g.away_score, g.spread_line, g.total_line))
     bt = pd.DataFrame(bt, columns=["mh", "ma", "hs", "as_", "sp", "tl"])
     sig_m = float(np.std((bt.hs - bt.as_) - (bt.mh - bt.ma)))
@@ -345,6 +477,9 @@ def main():
     sig_p = float(np.std(np.r_[bt.hs - bt.mh, bt.as_ - bt.ma]))
     guete = [("modell_sigma_differenz", r2(sig_m, 2)), ("modell_sigma_summe", r2(sig_t, 2)),
              ("markt_sigma_differenz", r2(VM.sigma, 2)), ("markt_sigma_summe", r2(VT.sigma, 2))]
+    o = np.array(ohne)
+    guete += [("ohne_qb_wind_differenz", r2(float(np.std((bt.hs - bt.as_) - (o[:, 0] - o[:, 1]))), 2)),
+              ("ohne_qb_wind_summe", r2(float(np.std((bt.hs + bt.as_) - (o[:, 0] + o[:, 1]))), 2))]
     b2 = bt.dropna()
     for schw in (0, 3, 5):
         d = (b2.mh - b2.ma) - b2.sp
@@ -369,10 +504,30 @@ def main():
         U = offen[offen.week == offen.week.min()]
     jetzt = int(U.t.min()) if not U.empty else int(fertig.t.max()) + 1
     erw = punktemodell(E, jetzt)
+    qbe = qb_modell(QB, E, jetzt)
+    verletzt = {}
+    inj = csv_laden(f"injuries/injuries_{S}.csv")
+    if inj is not None and not inj.empty and not U.empty:
+        inj = inj[inj.week == U.week.min()]
+        for _, r in inj.iterrows():
+            if isinstance(r.report_status, str):
+                verletzt[r.gsis_id] = r.report_status
 
-    spiele, linien, markt_pkt = [], [], {}
+    def quarterback(team, qid, name):
+        """(Name, Effekt in Punkten). Faellt der gemeldete Starter aus: Ersatzniveau."""
+        if not isinstance(qid, str):
+            return "", 0.0
+        if verletzt.get(qid) == "Out":
+            return f"Ersatz fuer {name}", qbe(team, None)
+        return name, qbe(team, qid)
+
+    spiele, linien, markt_pkt, modell_pkt = [], [], {}, {}
     for _, g in U.iterrows():
         mh, ma = erw(g.home_team, g.away_team, g.neutral)
+        qnh, qeh = quarterback(g.home_team, g.home_qb_id, g.home_qb_name)
+        qna, qea = quarterback(g.away_team, g.away_qb_id, g.away_qb_name)
+        wind = wind_vorhersage(g)
+        mh, ma = modell_pkt[g.game_id] = korrigiert(mh, ma, qeh, qea, wind)
         qsh, qsa = dezimal(g.home_spread_odds), dezimal(g.away_spread_odds)
         qo, qu = dezimal(g.over_odds), dezimal(g.under_odds)
         qmh, qma = dezimal(g.home_moneyline), dezimal(g.away_moneyline)
@@ -401,7 +556,8 @@ def main():
                        r2(qsh, 3), r2(qsa, 3), r2(qo, 3), r2(qu, 3), r2(qmh, 3), r2(qma, 3),
                        r2(markt_pkt.get(g.game_id, (None,))[0], 2),
                        r2(markt_pkt.get(g.game_id, (None, None))[1], 2),
-                       r2(mh, 2), r2(ma, 2), g.get("roof", ""), r2(g.get("wind"), 0)])
+                       r2(mh, 2), r2(ma, 2), g.roof if isinstance(g.roof, str) else "", r2(wind, 0),
+                       qnh, qna, r2(qeh, 1), r2(qea, 1), r2(wind_effekt(wind), 1)])
         for basis, mu_m, mu_t, mu_h, mu_a, sm, st, sp in basen:
             p = VM.wahrsch(mu_m, sm)
             p0 = float(p[VM.idx == 0].sum())
@@ -426,7 +582,8 @@ def main():
               ["Spiel", "Saison", "Woche", "Zeit", "Heim", "Gast", "Neutral",
                "Spread", "Total", "QSpreadHeim", "QSpreadGast", "QOver", "QUnder",
                "QSiegHeim", "QSiegGast", "MarktPktHeim", "MarktPktGast",
-               "ModellPktHeim", "ModellPktGast", "Dach", "Wind"], spiele)
+               "ModellPktHeim", "ModellPktGast", "Dach", "Wind", "QBHeim", "QBGast",
+               "QBEffektHeim", "QBEffektGast", "WindEffekt"], spiele)
     schreiben("nfl-linien.csv", ["Spiel", "Basis", "Markt", "Linie", "P", "Push"], linien)
 
     # --- Touchdowns
@@ -449,13 +606,6 @@ def main():
             pos[r.gsis_id] = r.position
             team_akt[r.gsis_id] = r.team
             status[r.gsis_id] = str(r.get("status", "ACT"))
-    verletzt = {}
-    inj = csv_laden(f"injuries/injuries_{S}.csv")
-    if inj is not None and not inj.empty and not U.empty:
-        inj = inj[inj.week == U.week.min()]
-        for _, r in inj.iterrows():
-            if isinstance(r.report_status, str):
-                verletzt[r.gsis_id] = r.report_status
     print(f"  Kader: {len(namen)} Spieler, Verletzungsmeldungen: {len(verletzt)}")
 
     # Rueckvergleich fuer die Kalibrierung: jede Woche aus Daten davor vorhergesagt
@@ -510,7 +660,7 @@ def main():
                 pkt = markt_pkt[g.game_id][0 if heim else 1]
                 quelle = "markt"
             else:
-                mh, ma = erw(g.home_team, g.away_team, g.neutral)
+                mh, ma = modell_pkt[g.game_id]
                 pkt = mh if heim else ma
                 quelle = "modell"
             kand = [i for i, t in team_akt.items() if t == tm and i in pro.index and pro[i] > 0
@@ -549,9 +699,9 @@ def main():
     Gl = fertig[fertig.t == t_letzt]
     Eh = E[E.t < t_letzt]
     if not Eh.empty:
-        erw_alt = punktemodell(Eh, t_letzt)
+        erw_alt, qbe_alt = punktemodell(Eh, t_letzt), qb_modell(QB, Eh, t_letzt)
         for _, g in Gl.iterrows():
-            mh, ma = erw_alt(g.home_team, g.away_team, g.neutral)
+            _, (mh, ma) = prognose_alt(g, erw_alt, qbe_alt)
             rb.append(["spiel", g.game_id, f"{g.away_team}@{g.home_team}",
                        f"{int(g.away_score)}:{int(g.home_score)}",
                        r2(mh - ma, 1), r2(g.spread_line, 1),
