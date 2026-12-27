@@ -110,6 +110,7 @@
   </div>
 
   <div id="fussballTeil">
+    <button id="heuteKnopf" class="voll" style="margin-bottom:12px">Spiele heute</button>
     <div class="feld">
       <label for="liga">Liga</label>
       <select id="liga"><option value="">– wählen –</option></select>
@@ -194,6 +195,7 @@
   </div>
 
   <div id="baseballTeil" style="display:none">
+    <button id="mlbHeuteKnopf" class="voll" style="margin-bottom:12px">Spiele heute</button>
     <div class="feld">
       <label for="pitcherArt">Pitcher-Bewertung</label>
       <select id="pitcherArt">
@@ -294,6 +296,7 @@
   </div>
 
   <div id="nhlTeil" style="display:none">
+    <button id="nhlHeuteKnopf" class="voll" style="margin-bottom:12px">Spiele heute</button>
     <div id="nhlStatus" style="font-size:12px;color:var(--grau);margin-bottom:12px"></div>
     <div class="feld">
       <label for="nhlEreignis">Ereignis</label>
@@ -358,6 +361,7 @@
   </div>
 
   <div id="nflTeil" style="display:none">
+    <button id="nflHeuteKnopf" class="voll" style="margin-bottom:12px">Spiele heute</button>
     <div id="nflStatus" style="font-size:12px;color:var(--grau);margin-bottom:12px"></div>
     <div class="zwei">
       <div class="feld">
@@ -572,6 +576,16 @@ const tagVonMs=ms=>{const d=new Date(ms);
   return TAGE[d.getDay()]+" "+zwei(d.getDate())+"."+zwei(d.getMonth()+1)+".";};
 const zeitVonMs=ms=>{const d=new Date(ms);
   return zwei(d.getHours())+":"+zwei(d.getMinutes());};
+// "Heute" reicht bis 6 Uhr frueh, damit die Nachtspiele aus Nordamerika dabei sind.
+const heuteEnde=()=>{const d=new Date(); d.setHours(30,0,0,0); return d.getTime();};
+const nochHeute=ms=>ms>Date.now()&&ms<heuteEnde();
+function heuteLeer(titel,spaeter){
+  const n=spaeter.filter(ms=>ms>Date.now()&&Number.isFinite(ms)).sort((a,b)=>a-b)[0];
+  return `<div class="karte"><div class="kopf"><b>${titel} · heute</b></div>
+    <div class="detail">Für heute steht keine weitere Partie in den Daten.${n?` Nächstes Spiel in den Daten:
+    ${tagVonMs(n)} um ${zeitVonMs(n)} Uhr.`:" Auch danach ist noch nichts eingetragen."}</div></div>`;
+}
+const heuteHinweis="Alle Partien, die noch nicht begonnen haben, bis 6 Uhr früh. ";
 const saisonIndex=d=>d.getUTCFullYear()-(d.getUTCMonth()<6?1:0);
 const HEUTE=new Date(), JETZT=HEUTE.getTime(), SAISON_JETZT=saisonIndex(HEUTE);
 
@@ -1420,7 +1434,7 @@ function mlbScannen(){
     }
     const zeigen=funde.slice(0,MAX_FUNDE), nachZeit=sortierung==="zeit";
     let html=`<div class="karte"><div class="kopf"><b>Treffer ${f(schwelle*100,0)}–${f(obergrenze*100,0)} %</b>
-      <span class="q">${funde.length} aus ${spiele.length} Partien</span></div>`;
+      <span class="q">${funde.length} aus ${spiele.length} ${spiele.length===1?"Partie":"Partien"}</span></div>`;
     let letzter="";
     zeigen.forEach(t=>{
       const tag=tagVonMs(t.partie.ms);
@@ -1452,18 +1466,19 @@ function mlbScannen(){
   },50);
 }
 
-function mlbSpieltag(){
+function mlbSpieltag(heute){
   const ziel=document.getElementById("spieltag");
   const jetzt=Date.now();
-  const spiele=MLB.ansetzungen.filter(a=>a.ms>jetzt-3.5*3600*1000).sort((a,b)=>a.ms-b.ms);
+  const spiele=MLB.ansetzungen.filter(a=>heute?nochHeute(a.ms):a.ms>jetzt-3.5*3600*1000).sort((a,b)=>a.ms-b.ms);
+  if(heute&&!spiele.length){ziel.innerHTML=heuteLeer("MLB",MLB.ansetzungen.map(a=>a.ms));return;}
   if(!spiele.length){
     ziel.innerHTML=`<div class="karte"><div class="kopf"><b>Ansetzungen</b></div>
       <div class="detail">Keine kommenden Partien.</div></div>`; return;
   }
   const pa=document.getElementById("pitcherArt").value;
   const mo=mlbModell("F5",pa), km=kModell();
-  let html=`<div class="karte"><div class="kopf"><b>MLB</b>
-    <span class="q">${spiele.length} Partien</span></div>`;
+  let html=`<div class="karte"><div class="kopf"><b>MLB${heute?" · heute":""}</b>
+    <span class="q">${spiele.length} ${spiele.length===1?"Partie":"Partien"}</span></div>`;
   let letzter="";
   spiele.forEach((a,i)=>{
     const tag=tagVonMs(a.ms);
@@ -1484,7 +1499,7 @@ function mlbSpieltag(){
       <div class="werfer">${a.apn||"Starter offen"} gegen ${a.hpn||"Starter offen"}${ks}</div>
     </div>`;
   });
-  html+=`<div class="detail">Auswärtsteam zuerst. Zeiten in deiner Ortszeit.
+  html+=`<div class="detail">${heute?heuteHinweis:""}Auswärtsteam zuerst. Zeiten in deiner Ortszeit.
     K steht für die erwarteten Strikeouts, Heimstarter zuerst.</div></div>`;
   ziel.innerHTML=html;
   ziel.querySelectorAll(".spiel").forEach(el=>{
@@ -1682,6 +1697,95 @@ function passtZumFilter(id,filter){
   if(filter.includes(":")) return id===filter;
   return id.split(":")[0]===filter;
 }
+// Oeffnet eine Fussballpartie aus einer ligauebergreifenden Liste
+async function partieOeffnen(el){
+  const c=el.getAttribute("data-code");
+  document.getElementById("liga").value=c;
+  await ligaLaden(c);
+  const sh=document.getElementById("heim"),sg=document.getElementById("gast");
+  const h=el.getAttribute("data-h"),g=el.getAttribute("data-g");
+  if(![...sh.options].some(o=>o.value===h)){
+    document.getElementById("alleTeams").checked=true; listenFuellen();}
+  sh.value=h; sg.value=g; zeichnen();
+  document.getElementById("ergebnis").scrollIntoView({behavior:"smooth"});
+}
+
+// Erwartungswerte und groesster rechnerischer Vorteil einer Partie
+function partieKurz(code,r,verf){
+  const moT=holModell(code,METRIKEN[0],verf);
+  const moE=holModell(code,METRIKEN[1],verf);
+  const moK=holModell(code,METRIKEN[2],verf);
+  const teile=[]; let kante=null;
+  if(moT){
+    const e=rechnen(moT,r.HomeTeam,r.AwayTeam,"");
+    teile.push(`Tore ${f(e.mu)}`);
+    const s=spielausgang(e.muH,e.muA,moT.phiH,moT.phiA,moT.rho);
+    const p25=pOver(e.mu,moT.phiT,2.5);
+    [["Heimsieg",s.heim],["Unentschieden",s.remis],["Auswärtssieg",s.aus],
+     ["Tore über 2,5",p25],["Tore unter 2,5",1-p25]].forEach(([nm,p])=>{
+      const q=quote(r,nm); if(!q) return;
+      const v=p*q-1;
+      if(v>KANTE_MIN&&(!kante||v>kante.v)) kante={nm,q,v};
+    });
+  }
+  if(moE) teile.push(`Ecken ${f(rechnen(moE,r.HomeTeam,r.AwayTeam,"").mu,1)}`);
+  if(moK) teile.push(`Karten ${f(rechnen(moK,r.HomeTeam,r.AwayTeam,"").mu,1)}`);
+  return {teile,kante};
+}
+
+async function fussballHeute(){
+  const ziel=document.getElementById("funde");
+  const verf=document.getElementById("verfahren").value;
+  const kopf='<div class="karte"><div class="kopf"><b>Fußball · heute</b>';
+  ziel.innerHTML=kopf+'</div><div class="detail">Suche …</div></div>';
+  await ansetzungenLaden();
+  if(!ANSETZUNGEN.length){
+    ziel.innerHTML=`${kopf}</div><div class="detail">${FIXSTATUS||"Keine Ansetzungen."}</div></div>`;
+    return;
+  }
+  const alle=ANSETZUNGEN.filter(r=>LIGEN[r.Div]&&r.HomeTeam&&r.AwayTeam&&datum(r.Date));
+  const spiele=alle.filter(r=>nochHeute(anstoss(r)))
+    .sort((a,b)=>anstoss(a)-anstoss(b)||a.Div.localeCompare(b.Div));
+  if(!spiele.length){ziel.innerHTML=heuteLeer("Fußball",alle.map(anstoss));return;}
+  for(const code of new Set(spiele.map(r=>r.Div))){ await ligaDatenHolen(code); await warte(); }
+  let html=`${kopf}<span class="q">${spiele.length} ${spiele.length===1?"Partie":"Partien"}</span></div>`;
+  for(const r of spiele){
+    const {teile,kante}=partieKurz(r.Div,r,verf);
+    html+=`<div class="spiel" data-code="${r.Div}" data-h="${r.HomeTeam}" data-g="${r.AwayTeam}">
+      <div class="zeit">${zeitText(r)||"Zeit offen"} · ${LIGEN[r.Div]}</div>
+      <div class="paar">${r.HomeTeam} – ${r.AwayTeam}</div>
+      <div class="zahlen">${teile.join(" · ")}</div>
+      ${kante?`<div class="kante">${kante.nm} @ ${f(kante.q)} · +${f(kante.v*100,1)} %</div>`:""}
+    </div>`;
+    await warte();
+  }
+  html+=`<div class="detail">Alle Partien aus den ${Object.keys(LIGEN).length} erfassten Ligen,
+    die heute noch nicht angepfiffen sind. Antippen öffnet die vollständige Rechnung.</div></div>`;
+  ziel.innerHTML=html;
+  ziel.querySelectorAll(".spiel").forEach(el=>
+    el.addEventListener("click",()=>partieOeffnen(el)));
+}
+
+// Knopf "Spiele heute", fuer jede Sportart
+async function heuteZeigen(knopfId){
+  const k=document.getElementById(knopfId), sport=SPORT;
+  k.disabled=true;
+  ["funde","rueckblick","vergleich","ergebnis"].forEach(id=>document.getElementById(id).innerHTML="");
+  try{
+    if(sport==="fussball"){
+      document.getElementById("spieltag").innerHTML="";
+      await fussballHeute();
+    }else{
+      const ok=sport==="baseball"?await mlbLaden():sport==="nfl"?await nflLaden():await nhlLaden();
+      // Sportart waehrend des Ladens gewechselt: nichts Fremdes anzeigen
+      if(ok&&SPORT===sport)
+        (sport==="baseball"?mlbSpieltag:sport==="nfl"?nflSpieltag:nhlSpieltag)(true);
+    }
+    if(SPORT===sport) document.getElementById(sport==="fussball"?"funde":"spieltag")
+      .scrollIntoView({behavior:"smooth"});
+  }finally{ k.disabled=false; }
+}
+
 async function liveZeigen(){
   const ziel=document.getElementById("funde");
   const verf=document.getElementById("verfahren").value;
@@ -1725,17 +1829,7 @@ async function liveZeigen(){
   html+=`<div class="detail"><b>Ohne Spielstand.</b> Die Quelle liefert keine Livedaten.</div></div>`;
   ziel.innerHTML=html;
   ziel.querySelectorAll(".spiel").forEach(el=>{
-    el.addEventListener("click",async()=>{
-      const c=el.getAttribute("data-code");
-      document.getElementById("liga").value=c;
-      await ligaLaden(c);
-      const sh=document.getElementById("heim"),sg=document.getElementById("gast");
-      const h=el.getAttribute("data-h"),g=el.getAttribute("data-g");
-      if(![...sh.options].some(o=>o.value===h)){
-        document.getElementById("alleTeams").checked=true; listenFuellen();}
-      sh.value=h; sg.value=g; zeichnen();
-      document.getElementById("ergebnis").scrollIntoView({behavior:"smooth"});
-    });
+    el.addEventListener("click",()=>partieOeffnen(el));
   });
   knopf.disabled=false;
 }
@@ -1965,30 +2059,13 @@ function spieltagZeichnen(){
       Ligacodes: <code>${divs.join(", ")||"keine"}</code> · Gesucht: <code>${code}</code></div></div>`;
     return;
   }
-  const moT=holModell(code,METRIKEN[0],verf);
-  const moE=holModell(code,METRIKEN[1],verf);
-  const moK=holModell(code,METRIKEN[2],verf);
   let html=`<div class="karte"><div class="kopf"><b>Spieltag</b>
-    <span class="q">${spiele.length} Partien</span></div>`;
+    <span class="q">${spiele.length} ${spiele.length===1?"Partie":"Partien"}</span></div>`;
   let letzterTag="";
   spiele.forEach(r=>{
     const tag=tagText(r);
     if(tag!==letzterTag){html+=`<div class="tagkopf">${tag}</div>`;letzterTag=tag;}
-    const teile=[]; let kante=null;
-    if(moT){
-      const e=rechnen(moT,r.HomeTeam,r.AwayTeam,"");
-      teile.push(`Tore ${f(e.mu)}`);
-      const s=spielausgang(e.muH,e.muA,moT.phiH,moT.phiA,moT.rho);
-      const p25=pOver(e.mu,moT.phiT,2.5);
-      [["Heimsieg",s.heim],["Unentschieden",s.remis],["Auswärtssieg",s.aus],
-       ["Tore über 2,5",p25],["Tore unter 2,5",1-p25]].forEach(([nm,p])=>{
-        const q=quote(r,nm); if(!q) return;
-        const v=p*q-1;
-        if(v>KANTE_MIN&&(!kante||v>kante.v)) kante={nm,q,v};
-      });
-    }
-    if(moE) teile.push(`Ecken ${f(rechnen(moE,r.HomeTeam,r.AwayTeam,"").mu,1)}`);
-    if(moK) teile.push(`Karten ${f(rechnen(moK,r.HomeTeam,r.AwayTeam,"").mu,1)}`);
+    const {teile,kante}=partieKurz(code,r,verf);
     html+=`<div class="spiel" data-h="${r.HomeTeam}" data-g="${r.AwayTeam}">
       <div class="zeit">${zeitText(r)}</div>
       <div class="paar">${r.HomeTeam} – ${r.AwayTeam}</div>
@@ -2474,10 +2551,11 @@ function nhlZeichnen(a,twH,twA){
   });
 }
 
-function nhlSpieltag(){
+function nhlSpieltag(heute){
   const ziel=document.getElementById("spieltag");
   const jetzt=Date.now();
-  const spiele=NHL.ansetzungen.filter(a=>a.ms>jetzt-3*3600*1000).sort((a,b)=>a.ms-b.ms);
+  const spiele=NHL.ansetzungen.filter(a=>heute?nochHeute(a.ms):a.ms>jetzt-3*3600*1000).sort((a,b)=>a.ms-b.ms);
+  if(heute&&!spiele.length){ziel.innerHTML=heuteLeer(NHL.label,NHL.ansetzungen.map(a=>a.ms));return;}
   if(!spiele.length){
     ziel.innerHTML=`<div class="karte"><div class="kopf"><b>Ansetzungen</b></div>
       <div class="detail">Keine kommenden Partien in der Datei. ${NHL.saisonText}</div></div>`;
@@ -2485,8 +2563,8 @@ function nhlSpieltag(){
   }
   const moR=nhlModell("REG"), moT=nhlModell("TOR");
   const mitTw=Object.keys(NHL.torhueter).length>0;
-  let html=`<div class="karte"><div class="kopf"><b>${NHL.label}</b>
-    <span class="q">${spiele.length} Partien</span></div>`;
+  let html=`<div class="karte"><div class="kopf"><b>${NHL.label}${heute?" · heute":""}</b>
+    <span class="q">${spiele.length} ${spiele.length===1?"Partie":"Partien"}</span></div>`;
   let letzter="";
   spiele.forEach((a,i)=>{
     const tag=tagVonMs(a.ms);
@@ -2507,7 +2585,7 @@ function nhlSpieltag(){
       ${mitTw?`<div class="werfer">${tA.name||"Torhüter offen"} gegen ${tH.name||"Torhüter offen"}</div>`:""}
     </div>`;
   });
-  html+=`<div class="detail">Gastteam zuerst.${mitTw?` Die Torhüter sind eine Annahme aus dem
+  html+=`<div class="detail">${heute?heuteHinweis:""}Gastteam zuerst.${mitTw?` Die Torhüter sind eine Annahme aus dem
     jüngsten Einsatz, keine offizielle Ansetzung.`:` Die DEL-Seite nennt keine Torhüter, das Modell
     rechnet mit der Mannschaft als Ganzes.`}</div></div>`;
   ziel.innerHTML=html;
@@ -2557,7 +2635,7 @@ function nhlScannen(){
     }
     const zeigen=funde.slice(0,MAX_FUNDE), nachZeit=sortierung==="zeit";
     let html=`<div class="karte"><div class="kopf"><b>Treffer ${f(schwelle*100,0)}–${f(obergrenze*100,0)} %</b>
-      <span class="q">${funde.length} aus ${spiele.length} Partien</span></div>`;
+      <span class="q">${funde.length} aus ${spiele.length} ${spiele.length===1?"Partie":"Partien"}</span></div>`;
     let letzter="";
     zeigen.forEach(t=>{
       const tag=tagVonMs(t.partie.ms);
@@ -2853,16 +2931,17 @@ function nflZeichnen(sp){
   });
 }
 
-function nflSpieltag(){
+function nflSpieltag(heute){
   const ziel=document.getElementById("spieltag");
-  const liste=NFL.spiele.slice().sort((a,b)=>a.ms-b.ms);
+  const liste=NFL.spiele.filter(x=>!heute||nochHeute(x.ms)).sort((a,b)=>a.ms-b.ms);
+  if(heute&&!liste.length){ziel.innerHTML=heuteLeer("NFL",NFL.spiele.map(x=>x.ms));return;}
   if(!liste.length){
     ziel.innerHTML=`<div class="karte"><div class="kopf"><b>Ansetzungen</b></div>
       <div class="detail">Keine kommenden Partien in der Datei.</div></div>`;
     return;
   }
-  let html=`<div class="karte"><div class="kopf"><b>NFL · Woche ${liste[0].woche}</b>
-    <span class="q">${liste.length} Partien</span></div>`;
+  let html=`<div class="karte"><div class="kopf"><b>NFL · ${heute?"heute":`Woche ${liste[0].woche}`}</b>
+    <span class="q">${liste.length} ${liste.length===1?"Partie":"Partien"}</span></div>`;
   let letzter="";
   liste.forEach((sp,i)=>{
     const tag=Number.isFinite(sp.ms)?tagVonMs(sp.ms):"";
@@ -2881,7 +2960,7 @@ function nflSpieltag(){
         ${top?` · TD am ehesten ${top.name} ${f(top.p*100,0)} %`:""}</div>
     </div>`;
   });
-  html+=`<div class="detail">Gastteam zuerst, Zeiten in deiner Ortszeit. Oben die Marktlinie,
+  html+=`<div class="detail">${heute?heuteHinweis:""}Gastteam zuerst, Zeiten in deiner Ortszeit. Oben die Marktlinie,
     darunter das eigene Modell zum Vergleich. Antippen öffnet alle Märkte.</div></div>`;
   ziel.innerHTML=html;
   ziel.querySelectorAll(".spiel").forEach(el=>{
@@ -3345,6 +3424,8 @@ anKnopf("scanKnopf",alleLigenScannen);
 anKnopf("liveKnopf",liveZeigen);
 anKnopf("geprueftKnopf",alleLigenGeprueftScannen);
 anKnopf("sportart",sportWechseln,"change");
+["heuteKnopf","mlbHeuteKnopf","nhlHeuteKnopf","nflHeuteKnopf"].forEach(id=>
+  anKnopf(id,()=>heuteZeigen(id)));
 anKnopf("mlbKnopf",mlbStarten);
 anKnopf("mlbScanKnopf",mlbScannen);
 anKnopf("mlbRueckblickKnopf",mlbRueckblickZeichnen);
