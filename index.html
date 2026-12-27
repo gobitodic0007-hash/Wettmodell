@@ -2626,7 +2626,8 @@ async function nflLaden(){
       qsh:z(x.QSpreadHeim), qsa:z(x.QSpreadGast), qo:z(x.QOver), qu:z(x.QUnder),
       qmh:z(x.QSiegHeim), qma:z(x.QSiegGast),
       mph:z(x.MarktPktHeim), mpa:z(x.MarktPktGast),
-      oph:z(x.ModellPktHeim), opa:z(x.ModellPktGast), dach:x.Dach, wind:z(x.Wind)
+      oph:z(x.ModellPktHeim), opa:z(x.ModellPktGast), dach:x.Dach, wind:z(x.Wind),
+      qbh:x.QBHeim||"", qba:x.QBGast||"", qeh:z(x.QBEffektHeim), qea:z(x.QBEffektGast), we:z(x.WindEffekt)
     })).filter(x=>x.heim&&x.gast);
     if(r[1].ok) csvLesen(await r[1].text()).forEach(x=>{
       const k=x.Spiel+"|"+x.Basis;
@@ -2718,6 +2719,22 @@ function nflZeichnen(sp){
     ${markt&&sp.qmh?`<div class="detail">Buchmacher: ${nflName(H)} ${f(sp.qmh)} ·
       ${nflName(A)} ${f(sp.qma)} — das entspricht einer Marge von
       ${f((1/sp.qmh+1/sp.qma-1)*100,1)} %.</div>`:""}</div>`;
+
+  // --- Quarterback und Wind im eigenen Modell
+  if(sp.qbh||sp.qba){
+    const pkt=v=>Number.isFinite(v)?(v>=0.05?"+":"")+f(v,1):"–";
+    const kmh=sp.wind*1.609, halle=sp.dach==="dome"||sp.dach==="closed";
+    html+=`<div class="karte"><div class="kopf"><b>Quarterback und Wind</b>
+      <span class="q">nur im Modell</span></div>
+      <table><thead><tr><th>Einfluss</th><th>Punkte</th></tr></thead><tbody>
+      <tr><td>${H}: ${sp.qbh||"unbekannt"}</td><td>${pkt(sp.qeh)}</td></tr>
+      <tr><td>${A}: ${sp.qba||"unbekannt"}</td><td>${pkt(sp.qea)}</td></tr>
+      <tr><td>${halle?"Halle":Number.isFinite(kmh)?`Wind ${f(kmh,0)} km/h`:"Wind unbekannt"} (gesamt)</td>
+        <td>${pkt(sp.we)}</td></tr></tbody></table>
+      <div class="detail">QB: Unterschied zu den Quarterbacks, mit denen das Team bisher
+        gespielt hat. Stimmt der Name nicht mit der aktuellen Meldung überein, ist die
+        Modellzahl hinfällig. Der Windeffekt ist klein und nur grob geschätzt.</div></div>`;
+  }
 
   // --- Spread
   const zSp=markt?-sp.spread:null;
