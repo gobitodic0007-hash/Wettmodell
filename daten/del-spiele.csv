@@ -933,3 +933,6 @@ Datum,GameId,Saison,Heim,Gast,HeimTore,GastTore,HeimReg,GastReg,Ende,HeimSOG,Gas
 2026-12-23,4592,2026-27,Pinguins Bremerhaven,ERC Ingolstadt,5,4,4,4,SO,22,40,8,6,,,,,29,42,78,2,3,26,38
 2026-12-23,4593,2026-27,Iserlohn Roosters,Eisbären Berlin,2,3,2,2,SO,23,43,14,8,,,,,29,39,80,2,5,27,29
 2026-12-23,4594,2026-27,EHC Red Bull München,Schwenninger Wild Wings,4,2,4,2,REG,33,24,4,4,,,,,29,67,50,2,2,32,24
+2026-12-27,4596,2026-27,Augsburger Panther,Nürnberg Ice Tigers,4,5,4,5,REG,35,28,4,8,,,,,30,63,50,4,2,34,31
+2026-12-27,4599,2026-27,Straubing Tigers,Krefeld Pinguine,4,0,4,0,REG,14,8,4,2,,,,,30,25,16,1,2,13,7
+2026-12-27,4600,2026-27,Grizzlys Wolfsburg,Eisbären Berlin,5,7,5,7,REG,32,28,10,12,,,,,30,53,44,5,4,32,36
